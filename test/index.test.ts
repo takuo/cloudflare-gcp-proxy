@@ -204,6 +204,12 @@ describe("blocklist", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("BLOCKED_URL_PATTERNS の除外ルールで通過させる", async () => {
+    const e = env({ BLOCKED_URL_PATTERNS: ["!/locales/*/messages.json", "/*.json"] });
+    expect((await app.request("https://proxy.example.com/locales/ja/messages.json", {}, e)).status).toBe(200);
+    expect((await app.request("https://proxy.example.com/gcp-credentials.json", {}, e)).status).toBe(403);
+  });
+
   it.each([
     ["GET", "/administrator"],
     ["GET", "/internal"],
@@ -219,6 +225,37 @@ describe("blocklist", () => {
     expect(findMatchingRule(rules, "GET", "https://a.example.com/secret/x")).toBeDefined();
     expect(findMatchingRule(rules, "GET", "https://foo.example.com/hidden/y")).toBeDefined();
     expect(findMatchingRule(rules, "GET", "https://foo.other.com/hidden/y")).toBeUndefined();
+  });
+
+  it("! 付きの除外ルールは、先に一致すれば対象外にする（最初に一致したルールで決まる）", () => {
+    const rules = parseUrlRules([
+      "!/locales/*/messages.json",
+      "!/manifest.json",
+      "/*.json",
+      "!/after-block.json",
+    ]);
+    const blocked = (p: string) => findMatchingRule(rules, "GET", `https://h${p}`) !== undefined;
+    expect(blocked("/locales/ja/messages.json")).toBe(false);
+    expect(blocked("/manifest.json")).toBe(false);
+    expect(blocked("/MANIFEST.JSON")).toBe(false);
+    expect(blocked("/gcp-credentials.json")).toBe(true);
+    expect(blocked("/locales/ja/evil.json")).toBe(true);
+    // 通常ルールより後ろの除外ルールは効かない
+    expect(blocked("/after-block.json")).toBe(true);
+    expect(blocked("/app/main.js")).toBe(false);
+  });
+
+  it("除外ルールにもメソッドを指定できる", () => {
+    const rules = parseUrlRules(["!GET /api/public/*", "/api/*"]);
+    expect(findMatchingRule(rules, "GET", "https://h/api/public/x")).toBeUndefined();
+    expect(findMatchingRule(rules, "POST", "https://h/api/public/x")).toBeDefined();
+    expect(findMatchingRule(rules, "GET", "https://h/api/private")).toBeDefined();
+  });
+
+  it("除外ルールだけなら何も対象にならない", () => {
+    const rules = parseUrlRules(["!/manifest.json"]);
+    expect(findMatchingRule(rules, "GET", "https://h/manifest.json")).toBeUndefined();
+    expect(findMatchingRule(rules, "GET", "https://h/other")).toBeUndefined();
   });
 
   it("不正なパターンはエラー", () => {
@@ -340,6 +377,15 @@ describe("edge cache", () => {
     expect(r.status).toBe(302);
     expect(r.headers.get("x-proxy-cache")).toBe("HIT");
     expect(r.headers.get("location")).toBe("https://icons.duckduckgo.com/ip3/a.com.ico");
+  });
+
+  it("CACHE_URL_PATTERNS でも ! で除外できる", async () => {
+    const e = env({ CACHE_URL_PATTERNS: ["!/app/index.html", "/app/*"] });
+    await get("/app/index.html", {}, e);
+    const r = await get("/app/index.html", {}, e);
+    expect(r.headers.get("x-proxy-cache")).toBeNull();
+    await get("/app/main.js", {}, e);
+    expect((await get("/app/main.js", {}, e)).headers.get("x-proxy-cache")).toBe("HIT");
   });
 
   it("ブロック対象はキャッシュより先に 403", async () => {

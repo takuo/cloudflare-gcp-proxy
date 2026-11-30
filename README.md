@@ -84,6 +84,15 @@ gcloud iam service-accounts keys create service-account.json \
 | `/((?:.*/)?\..*)` | どの階層でもドットで始まるパス（`/.env`、`/a/.git/config` など） |
 | `DELETE /api/*` | 先頭にメソッドを付けるとそのメソッドだけを対象にする |
 | `https://*.example.com/hidden/*` | ホストを含む URL 全体でマッチ |
+| `!/manifest.json` | 先頭に `!` を付けると除外ルール（ブロックしない） |
+
+ルールは**上から順に評価し、最初に一致したもので決まります**。`!` 付きなら対象外、それ以外なら 403 です。除外ルールは、打ち消したい通常ルールより前に書いてください。
+
+```json
+["!/locales/*/messages.json", "!/manifest.json", "!/app-id.json", "/*.json"]
+```
+
+この例では、列挙した JSON だけを通し、それ以外の `.json`（`/gcp-credentials.json` など）はすべて 403 になります。
 
 - パスのマッチは**大文字小文字を区別しません**（`/ADMIN` のような回避を防ぐため）。
 - 重複スラッシュ（`//admin`）は判定前に 1 つにまとめ、まとめた後のパスで転送します。
@@ -104,6 +113,7 @@ gcloud iam service-accounts keys create service-account.json \
 - 対象 URL のレスポンスには `x-proxy-cache: HIT / MISS / BYPASS` が付きます。
 - キャッシュはデータセンターごとです。Cache API はカスタムドメインでのみ動き、`workers.dev` では何もしません。
 - 判定は `BLOCKED_URL_PATTERNS` の後なので、ブロック対象がキャッシュから返ることはありません。
+- `!` 付きの除外ルールも使えます（例: `["!/app/index.html", "/app/*"]`）。
 
 ## 補足
 
