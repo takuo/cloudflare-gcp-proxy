@@ -1,9 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "cloudrun-proxy",
+  "name": "cloudflare-gcp-proxy",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true
+  },
   // 変数は Cloudflare ダッシュボード（Settings → Variables and Secrets）で管理する。
   // keep_vars: true により、デプロイ時にダッシュボードの変数を消さない。
   //   CLOUD_RUN_URL                  (Text, 必須)
